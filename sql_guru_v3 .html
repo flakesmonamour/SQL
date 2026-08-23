@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SQL Guru — Full Query Path</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+<style>
+  :root{
+    --ink:#0E1420; --ink-2:#141C2C; --panel:#182238; --line:#26324A;
+    --brass:#C99A3F; --teal:#4FB3A9; --red:#D96A6A;
+    --text:#E8E6DE; --text-dim:#93A0B8;
+    --mono:'IBM Plex Mono', monospace; --sans:'IBM Plex Sans', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--ink); color:var(--text); font-family:var(--sans); min-height:100vh;}
+  .app{display:grid; grid-template-columns:310px 1fr; min-height:100vh;}
+  @media (max-width:820px){
+    .app{grid-template-columns:1fr;}
+    .rail{display:flex; overflow-x:auto; flex-direction:row !important; padding:14px 10px !important; gap:0 !important;}
+    .rail-track{display:none;}
+  }
+  .rail{background:var(--ink-2); border-right:1px solid var(--line); padding:26px 18px; position:relative; overflow-y:auto;}
+  .rail-title{font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--brass); margin-bottom:6px;}
+  .rail-count{font-family:var(--mono); font-size:11px; color:var(--text-dim); margin-bottom:16px;}
+  .group-label{font-family:var(--mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-dim); margin:16px 0 6px 8px;}
+  .node{position:relative; display:flex; align-items:flex-start; gap:12px; padding:8px 8px; border-radius:6px; cursor:pointer;}
+  .node:hover{background:rgba(255,255,255,0.03);}
+  .node.active{background:rgba(201,154,63,0.12);}
+  .dot{flex-shrink:0; width:18px;height:18px; border-radius:50%; border:2px solid var(--line); background:var(--ink-2);
+    display:flex;align-items:center;justify-content:center; font-family:var(--mono); font-size:9px; color:var(--text-dim);}
+  .node.done .dot{border-color:var(--teal); background:var(--teal); color:var(--ink);}
+  .node.active .dot{border-color:var(--brass); box-shadow:0 0 0 3px rgba(201,154,63,0.18);}
+  .node-label{font-size:12.5px; line-height:1.3; padding-top:1px;}
+  .node.active .node-label{color:var(--brass); font-weight:600;}
+
+  main{padding:32px 40px; max-width:920px;}
+  .topbar{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; flex-wrap:wrap; gap:6px;}
+  .level-tag{font-family:var(--mono); font-size:11px; color:var(--brass); letter-spacing:.1em; text-transform:uppercase;}
+  .score{font-family:var(--mono); font-size:12px; color:var(--text-dim);}
+  .score b{color:var(--teal);}
+  h1{font-size:24px; margin:4px 0 10px; font-weight:700;}
+  .task{color:var(--text-dim); font-size:15px; line-height:1.6; margin-bottom:14px;}
+  .task code{font-family:var(--mono); background:var(--panel); padding:1px 6px; border-radius:4px; color:var(--brass);}
+  .dml-badge{display:inline-block; font-family:var(--mono); font-size:10px; letter-spacing:.08em; text-transform:uppercase;
+    background:rgba(217,106,106,0.12); color:var(--red); border:1px solid var(--red); padding:2px 8px; border-radius:4px; margin-bottom:10px;}
+
+  details.schema{background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:16px; font-family:var(--mono); font-size:12px;}
+  details.schema summary{padding:10px 14px; cursor:pointer; color:var(--teal); user-select:none;}
+  .schema-body{padding:0 14px 14px; color:var(--text-dim); line-height:1.7; white-space:pre;}
+
+  .concept{background:rgba(79,179,169,0.06); border:1px solid var(--line); border-left:3px solid var(--teal); border-radius:6px; padding:12px 16px; margin-bottom:18px; font-size:13.5px; line-height:1.6; color:var(--text-dim);}
+  .concept b{color:var(--teal); font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; display:block; margin-bottom:5px;}
+  .explain-box{background:rgba(201,154,63,0.06); border:1px solid var(--line); border-left:3px solid var(--brass); border-radius:6px; padding:12px 16px; margin-top:-6px; margin-bottom:16px; font-size:13px; line-height:1.6; color:var(--text-dim); display:none;}
+  .explain-box b{color:var(--brass); font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; display:block; margin-bottom:5px;}
+  .explain-box code{font-family:var(--mono); background:var(--panel); padding:1px 6px; border-radius:4px; color:var(--brass);}
+
+  .editor-wrap{background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-bottom:14px;}
+  .editor-head{display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:rgba(0,0,0,0.15);}
+  .editor-head span{font-family:var(--mono); font-size:11px; color:var(--text-dim);}
+  textarea{width:100%; min-height:110px; resize:vertical; background:transparent; border:none; outline:none; color:var(--text); font-family:var(--mono); font-size:14px; padding:14px; line-height:1.6;}
+  .btn-row{display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;}
+  button{font-family:var(--sans); font-weight:600; font-size:13.5px; border:none; border-radius:6px; padding:10px 18px; cursor:pointer;}
+  .run{background:var(--brass); color:var(--ink);}
+  .run:hover{background:#dcae52;}
+  .hint-btn, .reset-btn, .nav-btn, .resetdb-btn{background:transparent; color:var(--text-dim); border:1px solid var(--line);}
+  .hint-btn:hover{border-color:var(--teal); color:var(--teal);}
+  .nav-btn:hover{border-color:var(--brass); color:var(--brass);}
+  .resetdb-btn{border-color:var(--red); color:var(--red);}
+  .resetdb-btn:hover{background:rgba(217,106,106,0.1);}
+
+  .feedback{font-family:var(--mono); font-size:13px; padding:10px 14px; border-radius:6px; margin-bottom:16px; display:none; border:1px solid;}
+  .feedback.ok{display:block; background:rgba(79,179,169,0.1); border-color:var(--teal); color:var(--teal);}
+  .feedback.err{display:block; background:rgba(217,106,106,0.1); border-color:var(--red); color:var(--red);}
+  .hint-text{font-size:13px; color:var(--brass); margin:-4px 0 16px; display:none; font-family:var(--mono);}
+
+  .results{overflow-x:auto; border:1px solid var(--line); border-radius:8px;}
+  table{width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12.5px;}
+  th{background:var(--ink-2); color:var(--brass); text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); white-space:nowrap;}
+  td{padding:8px 12px; border-bottom:1px solid rgba(255,255,255,0.04); color:var(--text-dim); white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  .empty-note{padding:14px; color:var(--text-dim); font-family:var(--mono); font-size:12.5px;}
+  .complete-banner{margin-top:18px; padding:16px; border-radius:8px; text-align:center; background:rgba(201,154,63,0.1); border:1px solid var(--brass); color:var(--brass); font-family:var(--mono); display:none;}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <nav class="rail">
+    <div class="rail-title">Query Path</div>
+    <div class="rail-count" id="railCount"></div>
+    <div id="nodes"></div>
+  </nav>
+
+  <main>
+    <div class="topbar">
+      <span class="level-tag" id="levelTag">Level 1</span>
+      <span class="score">Solved <b id="scoreVal">0</b>/<span id="totalVal"></span></span>
+    </div>
+    <h1 id="levelTitle">—</h1>
+    <div id="dmlBadge"></div>
+    <div class="task" id="levelTask">Loading database…</div>
+
+    <details class="schema">
+      <summary>Schema reference (teams / players / matches / stadiums / coaches)</summary>
+      <div class="schema-body">teams(id, name, city, founded_year)
+players(id, team_id, name, position, goals, assists, nationality)
+matches(id, season, match_date, home_team_id, away_team_id, home_goals, away_goals)
+stadiums(id, team_id, stadium_name, capacity)
+coaches(id, team_id, name, years_experience)</div>
+    </details>
+
+    <div class="concept" id="conceptBox"></div>
+
+    <div class="editor-wrap">
+      <div class="editor-head"><span>query.sql</span><span id="dbStatus">connecting…</span></div>
+      <textarea id="queryBox" spellcheck="false" placeholder="SELECT ..."></textarea>
+    </div>
+
+    <div class="btn-row">
+      <button class="run" id="runBtn">Run query</button>
+      <button class="hint-btn" id="hintBtn">Show hint</button>
+      <button class="reset-btn" id="resetBtn">Clear box</button>
+      <button class="nav-btn" id="prevBtn">← Prev</button>
+      <button class="nav-btn" id="nextBtn">Next →</button>
+      <button class="resetdb-btn" id="resetDbBtn">Reset database</button>
+    </div>
+
+    <div class="hint-text" id="hintText"></div>
+    <div class="feedback" id="feedback"></div>
+    <div class="explain-box" id="explainBox"></div>
+    <div class="results" id="results"><div class="empty-note">Results will appear here.</div></div>
+    <div class="complete-banner" id="completeBanner">All levels cleared. Query away freely from here — the schema stays loaded. Use "Reset database" anytime to undo the INSERT/UPDATE/DELETE exercises.</div>
+  </main>
+</div>
+
+<script>
+const TOPIC_CONCEPTS = {
+  "SELECT": "SELECT chooses which columns come back from a table. SELECT * means 'every column'; naming columns explicitly is better practice once tables get wide. AS renames a column in the output only — it doesn't change the table.",
+  "WHERE": "WHERE filters rows before they're returned, evaluated per-row against the raw table data. AND requires every condition to hold; OR requires at least one; IN(...) is shorthand for a chain of ORs on the same column.",
+  "ORDER BY / LIMIT": "ORDER BY sorts the result set — ASC (default) is smallest/earliest first, DESC is largest first. LIMIT then cuts the sorted list down to N rows. SQL sorts after filtering, then limits after sorting.",
+  "Aggregate": "Aggregate functions (COUNT, SUM, AVG, MIN, MAX) collapse many rows into one number. COUNT(*) counts rows regardless of NULLs; COUNT(column) skips NULLs in that column.",
+  "GROUP BY": "GROUP BY buckets rows that share a value (e.g. same team_id) into groups, and any aggregate function in the SELECT then runs per-group instead of over the whole table.",
+  "HAVING": "HAVING filters groups AFTER aggregation — WHERE's counterpart for GROUP BY results. You can't write WHERE COUNT(*) > 4 because WHERE runs before grouping happens; HAVING runs after.",
+  "JOIN": "JOIN combines rows from two tables using a matching key (ON table1.col = table2.col). An INNER JOIN (just 'JOIN') only keeps rows that have a match in both tables. Joining a table to itself twice with aliases lets you pull two different roles from the same table.",
+  "LEFT JOIN": "LEFT JOIN keeps every row from the left table even if there's no matching row on the right — unmatched columns come back as NULL. Use it when a row shouldn't disappear just because a relationship is missing.",
+  "Subquery": "A subquery is a SELECT nested inside another query. A scalar subquery returns one value you can compare with >, <, =. A subquery after IN returns a list to match against.",
+  "CASE": "CASE WHEN ... THEN ... ELSE ... END is SQL's if/elif/else. Conditions are checked top to bottom and the first match wins, so order conditions from most to least specific.",
+  "Window function": "Window functions (RANK, ROW_NUMBER, LAG, SUM() OVER, etc.) compute a value across a set of related rows without collapsing rows the way GROUP BY does. PARTITION BY restarts the calculation per group; ORDER BY inside OVER() decides the sequence.",
+  "CTE": "A CTE, written WITH name AS (...), defines a temporary named result set you can SELECT from like a table. It exists only for that one query — mainly used for readability, breaking a complex query into named steps.",
+  "NULL handling": "NULL means 'no value', not zero or empty string — it fails ordinary comparisons, so you can't write = NULL. Use IS NULL / IS NOT NULL to test for it, and COALESCE(value, fallback) to substitute a default when a column is NULL.",
+  "Pattern matching": "LIKE matches text against a pattern: % means 'any sequence of characters' (including none), _ means 'exactly one character'. 'K%' matches anything starting with K; '%a%' matches anything containing an a anywhere.",
+  "Range filtering": "BETWEEN a AND b is shorthand for col >= a AND col <= b — inclusive on both ends. It reads cleaner than two separate comparisons for the same column.",
+  "Conditional aggregation": "Wrapping CASE WHEN inside SUM() lets you compute several conditional totals in a single row instead of running separate queries — each CASE evaluates per-row before SUM adds up the results.",
+  "EXISTS": "EXISTS checks whether a correlated subquery returns any rows at all — it doesn't care what the values are, just whether at least one row matches. It's often faster than IN for 'does a related row exist' questions, and handles NULLs more predictably.",
+  "String functions": "UPPER()/LOWER() change case, LENGTH() counts characters, SUBSTR(text, start, length) extracts part of a string. These transform values in the output — they don't change stored data.",
+  "Date functions": "SQLite's strftime(format, column) extracts parts of a date stored as text, e.g. strftime('%Y', date_col) for year or strftime('%m', date_col) for month. Dates are just specially-formatted text here, not a separate binary type.",
+  "Set operations": "UNION stacks the results of two SELECTs with the same column count into one list and removes exact-duplicate rows; UNION ALL does the same but keeps duplicates (and is faster since it skips dedup). INTERSECT keeps only rows present in both results; EXCEPT keeps rows in the first result that are absent from the second.",
+  "INSERT": "INSERT INTO table (col1, col2, ...) VALUES (val1, val2, ...) adds a new row. Column order in the VALUES list must match the column list right after the table name.",
+  "UPDATE": "UPDATE table SET col = new_value WHERE condition changes existing rows. The WHERE clause is critical — an UPDATE with no WHERE changes every row in the table.",
+  "DELETE": "DELETE FROM table WHERE condition removes rows. Like UPDATE, skipping WHERE deletes every row in the table, so always scope it with a condition first."
+};
+
+const LEVELS = [
+  // ---------- SELECT ----------
+  {topic:"SELECT", title:"Pull the basics",
+   task:"Get every team's <code>name</code> and <code>city</code> from <code>teams</code>.",
+   hint:"SELECT name, city FROM teams;",
+   explain:"<code>SELECT name, city</code> picks two columns; <code>FROM teams</code> says which table. No WHERE means every row comes back.",
+   check:"SELECT name, city FROM teams;", orderMatters:false},
+  {topic:"SELECT", title:"Distinct nationalities",
+   task:"Return the list of distinct <code>nationality</code> values from <code>players</code> (no duplicates).",
+   hint:"SELECT DISTINCT nationality FROM players;",
+   explain:"DISTINCT collapses duplicate values in the result down to one row each.",
+   check:"SELECT DISTINCT nationality FROM players;", orderMatters:false},
+  {topic:"SELECT", title:"Rename a column",
+   task:"Select every player's <code>name</code>, aliased as <code>player_name</code>, and their <code>goals</code>.",
+   hint:"SELECT name AS player_name, goals FROM players;",
+   explain:"AS only relabels the output column header — the underlying players.name column is untouched.",
+   check:"SELECT name AS player_name, goals FROM players;", orderMatters:false},
+
+  // ---------- WHERE ----------
+  {topic:"WHERE", title:"Filter forwards",
+   task:"Find all players whose <code>position</code> is 'Forward' and who scored more than 10 <code>goals</code>.",
+   hint:"SELECT * FROM players WHERE position = 'Forward' AND goals > 10;",
+   explain:"Both conditions must be true per row for AND.",
+   check:"SELECT * FROM players WHERE position = 'Forward' AND goals > 10;", orderMatters:false},
+  {topic:"WHERE", title:"Two nationalities",
+   task:"Return players whose <code>nationality</code> is 'Kenya' OR 'Uganda'.",
+   hint:"SELECT * FROM players WHERE nationality IN ('Kenya','Uganda');",
+   explain:"IN (...) checks membership in a list — identical to chaining nationality = 'Kenya' OR nationality = 'Uganda'.",
+   check:"SELECT * FROM players WHERE nationality = 'Kenya' OR nationality = 'Uganda';", orderMatters:false},
+  {topic:"WHERE", title:"Teams founded recently",
+   task:"Return teams <code>founded_year</code> after 2000.",
+   hint:"SELECT * FROM teams WHERE founded_year > 2000;",
+   explain:"Comparison operators work on numbers directly — founded_year is stored as an integer.",
+   check:"SELECT * FROM teams WHERE founded_year > 2000;", orderMatters:false},
+  {topic:"WHERE", title:"Big stadiums",
+   task:"Return <code>stadium_name</code> and <code>capacity</code> from <code>stadiums</code> where capacity is at least 20000.",
+   hint:"SELECT stadium_name, capacity FROM stadiums WHERE capacity >= 20000;",
+   explain:"'At least' includes the boundary, so it's >= not >.",
+   check:"SELECT stadium_name, capacity FROM stadiums WHERE capacity >= 20000;", orderMatters:false},
+
+  // ---------- ORDER BY / LIMIT ----------
+  {topic:"ORDER BY / LIMIT", title:"Top 3 scorers",
+   task:"List the top 3 players by <code>goals</code>, highest first. Return <code>name</code> and <code>goals</code>.",
+   hint:"SELECT name, goals FROM players ORDER BY goals DESC LIMIT 3;",
+   explain:"DESC sorts highest-to-lowest, then LIMIT 3 keeps the first 3 rows of that sorted list.",
+   check:"SELECT name, goals FROM players ORDER BY goals DESC LIMIT 3;", orderMatters:true},
+  {topic:"ORDER BY / LIMIT", title:"Oldest teams first",
+   task:"List all teams' <code>name</code> and <code>founded_year</code>, oldest first.",
+   hint:"SELECT name, founded_year FROM teams ORDER BY founded_year ASC;",
+   explain:"ASC is the default sort direction — ORDER BY founded_year alone would do the same thing.",
+   check:"SELECT name, founded_year FROM teams ORDER BY founded_year ASC;", orderMatters:true},
+  {topic:"ORDER BY / LIMIT", title:"Sort by two columns",
+   task:"Return every player's <code>team_id</code>, <code>name</code>, and <code>goals</code>, sorted first by <code>team_id</code> ascending, then within each team by <code>goals</code> descending.",
+   hint:"SELECT team_id, name, goals FROM players ORDER BY team_id ASC, goals DESC;",
+   explain:"Multiple ORDER BY columns sort like nested rules: rows are grouped by the first column's order, and only when two rows tie on team_id does the second rule (goals DESC) decide their order.",
+   check:"SELECT team_id, name, goals FROM players ORDER BY team_id ASC, goals DESC;", orderMatters:true},
+  {topic:"ORDER BY / LIMIT", title:"Page through results",
+   task:"Skip the top 2 scorers and return the NEXT 3 players by <code>goals</code> descending — <code>name</code> and <code>goals</code> only. Use LIMIT with OFFSET.",
+   hint:"SELECT name, goals FROM players ORDER BY goals DESC LIMIT 3 OFFSET 2;",
+   explain:"OFFSET 2 discards the first 2 rows of the sorted result before LIMIT starts counting — together they're how pagination works, e.g. 'page 2' of a results list.",
+   check:"SELECT name, goals FROM players ORDER BY goals DESC LIMIT 3 OFFSET 2;", orderMatters:true},
+  {topic:"ORDER BY / LIMIT", title:"Sort by a computed value",
+   task:"Return each player's <code>name</code> and their total contribution (<code>goals</code> + <code>assists</code>) as <code>contribution</code>, sorted highest contribution first.",
+   hint:"SELECT name, goals + assists AS contribution FROM players ORDER BY contribution DESC;",
+   explain:"ORDER BY can reference a computed column by its alias — SQLite evaluates the SELECT expression first, then sorts by that result.",
+   check:"SELECT name, goals + assists AS contribution FROM players ORDER BY contribution DESC;", orderMatters:true},
+
+  // ---------- Aggregate / GROUP BY / HAVING ----------
+  {topic:"Aggregate", title:"Count everything",
+   task:"Return the total number of rows in <code>players</code> as <code>total_players</code>.",
+   hint:"SELECT COUNT(*) AS total_players FROM players;",
+   explain:"COUNT(*) counts rows regardless of NULLs in any particular column.",
+   check:"SELECT COUNT(*) AS total_players FROM players;", orderMatters:false},
+  {topic:"Aggregate", title:"Total goals in the league",
+   task:"Return the sum of every player's <code>goals</code> across the whole table as <code>total_goals</code>.",
+   hint:"SELECT SUM(goals) AS total_goals FROM players;",
+   explain:"SUM() adds up every value in the column across all rows — with no GROUP BY, that's every row in the table treated as one group.",
+   check:"SELECT SUM(goals) AS total_goals FROM players;", orderMatters:false},
+  {topic:"Aggregate", title:"Highest and lowest scorer",
+   task:"In one row, return the maximum <code>goals</code> value as <code>max_goals</code> and the minimum as <code>min_goals</code> across all players.",
+   hint:"SELECT MAX(goals) AS max_goals, MIN(goals) AS min_goals FROM players;",
+   explain:"MAX and MIN can run side by side in the same SELECT — each scans the same column independently and returns its own single value.",
+   check:"SELECT MAX(goals) AS max_goals, MIN(goals) AS min_goals FROM players;", orderMatters:false},
+  {topic:"Aggregate", title:"How many distinct nationalities",
+   task:"Return the count of distinct <code>nationality</code> values in <code>players</code> as <code>nationality_count</code> (not the count of players).",
+   hint:"SELECT COUNT(DISTINCT nationality) AS nationality_count FROM players;",
+   explain:"COUNT(DISTINCT column) first deduplicates the column's values, then counts what's left — different from COUNT(*) or COUNT(column), which would count every row.",
+   check:"SELECT COUNT(DISTINCT nationality) AS nationality_count FROM players;", orderMatters:false},
+  {topic:"GROUP BY", title:"Squad size per team",
+   task:"For each <code>team_id</code>, count how many players are on that team, as <code>player_count</code>.",
+   hint:"SELECT team_id, COUNT(*) AS player_count FROM players GROUP BY team_id;",
+   explain:"GROUP BY team_id buckets rows by team; COUNT(*) then runs separately per bucket.",
+   check:"SELECT team_id, COUNT(*) AS player_count FROM players GROUP BY team_id;", orderMatters:false},
+  {topic:"GROUP BY", title:"Average goals per team",
+   task:"For each <code>team_id</code>, compute the average <code>goals</code> as <code>avg_goals</code>.",
+   hint:"SELECT team_id, AVG(goals) AS avg_goals FROM players GROUP BY team_id;",
+   explain:"Same grouping mechanism as squad size — only the aggregate function changed.",
+   check:"SELECT team_id, AVG(goals) AS avg_goals FROM players GROUP BY team_id;", orderMatters:false},
+  {topic:"GROUP BY", title:"Group by two columns",
+   task:"For each combination of <code>team_id</code> and <code>position</code>, count how many players fill that role, as <code>role_count</code>.",
+   hint:"SELECT team_id, position, COUNT(*) AS role_count FROM players GROUP BY team_id, position;",
+   explain:"Grouping by two columns creates one bucket per unique pair — a team's Forwards form a different group from that same team's Defenders, even though team_id matches.",
+   check:"SELECT team_id, position, COUNT(*) AS role_count FROM players GROUP BY team_id, position;", orderMatters:false},
+  {topic:"GROUP BY", title:"Total goals per nationality",
+   task:"For each <code>nationality</code>, return the total <code>goals</code> scored by all players of that nationality, as <code>total_goals</code>, sorted highest total first.",
+   hint:"SELECT nationality, SUM(goals) AS total_goals FROM players GROUP BY nationality ORDER BY total_goals DESC;",
+   explain:"GROUP BY isn't limited to id-like columns — any shared column, including text like nationality, works as a grouping key. ORDER BY here sorts the already-aggregated groups, not the raw rows.",
+   check:"SELECT nationality, SUM(goals) AS total_goals FROM players GROUP BY nationality ORDER BY total_goals DESC;", orderMatters:true},
+  {topic:"HAVING", title:"Only the deep squads",
+   task:"Same as squad size per team, but only show <code>team_id</code> groups with more than 4 players.",
+   hint:"SELECT team_id, COUNT(*) AS player_count FROM players GROUP BY team_id HAVING COUNT(*) > 4;",
+   explain:"HAVING runs after grouping has already happened, so it can filter on COUNT(*).",
+   check:"SELECT team_id, COUNT(*) AS player_count FROM players GROUP BY team_id HAVING COUNT(*) > 4;", orderMatters:false},
+  {topic:"HAVING", title:"High-scoring squads only",
+   task:"For each <code>team_id</code>, compute average <code>goals</code> as <code>avg_goals</code>, but only keep teams where that average is above 7.",
+   hint:"SELECT team_id, AVG(goals) AS avg_goals FROM players GROUP BY team_id HAVING AVG(goals) > 7;",
+   explain:"HAVING can filter on any aggregate expression, not just COUNT — here it re-checks the same AVG(goals) that's being selected, after grouping.",
+   check:"SELECT team_id, AVG(goals) AS avg_goals FROM players GROUP BY team_id HAVING AVG(goals) > 7;", orderMatters:false},
+  {topic:"HAVING", title:"HAVING with WHERE together",
+   task:"Only counting Forwards (<code>position</code> = 'Forward'), return each <code>team_id</code>'s forward count as <code>forward_count</code>, but only for teams with 2 or more forwards.",
+   hint:"SELECT team_id, COUNT(*) AS forward_count FROM players WHERE position = 'Forward' GROUP BY team_id HAVING COUNT(*) >= 2;",
+   explain:"WHERE and HAVING can combine: WHERE strips down to Forward rows BEFORE grouping happens, then GROUP BY buckets what's left by team, and HAVING filters those buckets afterward. Order in the query is WHERE, then GROUP BY, then HAVING — and that's also the order SQL evaluates them in.",
+   check:"SELECT team_id, COUNT(*) AS forward_count FROM players WHERE position = 'Forward' GROUP BY team_id HAVING COUNT(*) >= 2;", orderMatters:false},
+
+  // ---------- JOIN / LEFT JOIN ----------
+  {topic:"JOIN", title:"Name the fixtures",
+   task:"Join <code>matches</code> to <code>teams</code> twice to list <code>match_date</code>, home team name as <code>home_team</code>, away team name as <code>away_team</code>.",
+   hint:"SELECT m.match_date, ht.name AS home_team, at.name AS away_team FROM matches m JOIN teams ht ON m.home_team_id = ht.id JOIN teams at ON m.away_team_id = at.id;",
+   explain:"teams is joined twice under two aliases because home_team_id and away_team_id both point at the same table but represent different roles.",
+   check:"SELECT m.match_date, ht.name AS home_team, at.name AS away_team FROM matches m JOIN teams ht ON m.home_team_id = ht.id JOIN teams at ON m.away_team_id = at.id;", orderMatters:false},
+  {topic:"JOIN", title:"Player with team name",
+   task:"Join <code>players</code> to <code>teams</code> to list each player's <code>name</code> alongside their team's <code>name</code> as <code>team_name</code>.",
+   hint:"SELECT p.name, t.name AS team_name FROM players p JOIN teams t ON p.team_id = t.id;",
+   explain:"Aliasing both tables is what lets you write p.name vs t.name without ambiguity.",
+   check:"SELECT p.name, t.name AS team_name FROM players p JOIN teams t ON p.team_id = t.id;", orderMatters:false},
+  {topic:"LEFT JOIN", title:"Teams and their coach",
+   task:"LEFT JOIN <code>teams</code> to <code>coaches</code> so every team appears even if it has no coach row. Return team <code>name</code> and coach <code>name</code> as <code>coach_name</code>.",
+   hint:"SELECT t.name, c.name AS coach_name FROM teams t LEFT JOIN coaches c ON t.id = c.team_id;",
+   explain:"All 6 teams show up regardless of a match; teams without a coach row come back with coach_name as NULL instead of disappearing.",
+   check:"SELECT t.name, c.name AS coach_name FROM teams t LEFT JOIN coaches c ON t.id = c.team_id;", orderMatters:false},
+  {topic:"JOIN", title:"Match with home stadium",
+   task:"Three-way join: return <code>match_date</code>, the home team's <code>name</code> as <code>home_team</code>, and the home team's <code>stadium_name</code>. Join <code>matches</code> → <code>teams</code> → <code>stadiums</code> via team ids.",
+   hint:"SELECT m.match_date, t.name AS home_team, s.stadium_name FROM matches m JOIN teams t ON m.home_team_id = t.id JOIN stadiums s ON t.id = s.team_id;",
+   explain:"Chaining a third JOIN works the same way as the second — each ON clause links one more table into the same row.",
+   check:"SELECT m.match_date, t.name AS home_team, s.stadium_name FROM matches m JOIN teams t ON m.home_team_id = t.id JOIN stadiums s ON t.id = s.team_id;", orderMatters:false},
+  {topic:"JOIN", title:"Join plus aggregate",
+   task:"Join <code>players</code> to <code>teams</code>, then return each team's <code>name</code> alongside its total <code>goals</code> as <code>team_goals</code>, using GROUP BY on the team name.",
+   hint:"SELECT t.name, SUM(p.goals) AS team_goals FROM players p JOIN teams t ON p.team_id = t.id GROUP BY t.name;",
+   explain:"JOIN and GROUP BY combine naturally: the JOIN happens first to attach each player's row to its team name, then GROUP BY t.name buckets those joined rows before SUM adds up goals per bucket.",
+   check:"SELECT t.name, SUM(p.goals) AS team_goals FROM players p JOIN teams t ON p.team_id = t.id GROUP BY t.name;", orderMatters:false},
+  {topic:"JOIN", title:"Join plus filter",
+   task:"Join <code>players</code> to <code>teams</code>, then return the player <code>name</code> and team <code>name</code> as <code>team_name</code>, but only for players based in the city of 'Nairobi'.",
+   hint:"SELECT p.name, t.name AS team_name FROM players p JOIN teams t ON p.team_id = t.id WHERE t.city = 'Nairobi';",
+   explain:"WHERE after a JOIN filters the already-combined rows — t.city is only available here because the join brought the teams table's columns alongside each player's.",
+   check:"SELECT p.name, t.name AS team_name FROM players p JOIN teams t ON p.team_id = t.id WHERE t.city = 'Nairobi';", orderMatters:false},
+  {topic:"JOIN", title:"Self-join on teammates",
+   task:"Using <code>players</code> joined to itself, find pairs of teammates (same <code>team_id</code>) where one player has strictly more <code>goals</code> than the other. Return the higher scorer's name as <code>higher_scorer</code>, the lower scorer's name as <code>lower_scorer</code>, and the shared <code>team_id</code>.",
+   hint:"SELECT p1.name AS higher_scorer, p2.name AS lower_scorer, p1.team_id FROM players p1 JOIN players p2 ON p1.team_id = p2.team_id AND p1.goals > p2.goals;",
+   explain:"A self-join treats one table as if it were two separate copies via aliases (p1, p2). Matching on p1.team_id = p2.team_id keeps pairs within the same team, and p1.goals > p2.goals both picks out the higher scorer and avoids pairing a player with themselves.",
+   check:"SELECT p1.name AS higher_scorer, p2.name AS lower_scorer, p1.team_id FROM players p1 JOIN players p2 ON p1.team_id = p2.team_id AND p1.goals > p2.goals;", orderMatters:false},
+
+  // ---------- Subquery ----------
+  {topic:"Subquery", title:"Above-average scorers",
+   task:"Return <code>name</code> and <code>goals</code> of players whose goals exceed the average goals of all players.",
+   hint:"SELECT name, goals FROM players WHERE goals > (SELECT AVG(goals) FROM players);",
+   explain:"The inner query runs first and produces a single number; the outer WHERE compares every player against it.",
+   check:"SELECT name, goals FROM players WHERE goals > (SELECT AVG(goals) FROM players);", orderMatters:false},
+  {topic:"Subquery", title:"Teams with a big striker",
+   task:"Return team <code>name</code> for teams that have at least one player with more than 12 <code>goals</code>. Use a subquery on <code>team_id</code>.",
+   hint:"SELECT name FROM teams WHERE id IN (SELECT team_id FROM players WHERE goals > 12);",
+   explain:"The inner query returns a list of team_ids; the outer WHERE id IN (...) keeps teams whose id is in that list.",
+   check:"SELECT name FROM teams WHERE id IN (SELECT team_id FROM players WHERE goals > 12);", orderMatters:false},
+
+  // ---------- CASE ----------
+  {topic:"CASE", title:"Goal tier labels",
+   task:"Return each player's <code>name</code>, <code>goals</code>, and a <code>tier</code> column: 'Elite' if goals > 12, 'Solid' if goals between 6 and 12 inclusive, else 'Bench'.",
+   hint:"SELECT name, goals, CASE WHEN goals > 12 THEN 'Elite' WHEN goals >= 6 THEN 'Solid' ELSE 'Bench' END AS tier FROM players;",
+   explain:"CASE checks conditions top-down and stops at the first true one.",
+   check:"SELECT name, goals, CASE WHEN goals > 12 THEN 'Elite' WHEN goals >= 6 THEN 'Solid' ELSE 'Bench' END AS tier FROM players;", orderMatters:false},
+
+  // ---------- NULL handling ----------
+  {topic:"NULL handling", title:"Teams missing a coach",
+   task:"Using a LEFT JOIN from <code>teams</code> to <code>coaches</code>, return the <code>name</code> of teams that have NO coach on file (coach id is NULL).",
+   hint:"SELECT t.name FROM teams t LEFT JOIN coaches c ON t.id = c.team_id WHERE c.id IS NULL;",
+   explain:"After the LEFT JOIN, unmatched teams have NULL in every coaches column, including c.id — so WHERE c.id IS NULL isolates exactly those teams. You can't write = NULL; NULL only responds to IS NULL / IS NOT NULL.",
+   check:"SELECT t.name FROM teams t LEFT JOIN coaches c ON t.id = c.team_id WHERE c.id IS NULL;", orderMatters:false},
+  {topic:"NULL handling", title:"Fallback with COALESCE",
+   task:"List every team's <code>name</code> and their coach's name, but show 'No coach assigned' instead of NULL when there isn't one, as <code>coach_name</code>.",
+   hint:"SELECT t.name, COALESCE(c.name, 'No coach assigned') AS coach_name FROM teams t LEFT JOIN coaches c ON t.id = c.team_id;",
+   explain:"COALESCE returns its first non-NULL argument — here, c.name if it exists, otherwise the fallback string.",
+   check:"SELECT t.name, COALESCE(c.name, 'No coach assigned') AS coach_name FROM teams t LEFT JOIN coaches c ON t.id = c.team_id;", orderMatters:false},
+
+  // ---------- Pattern matching / Range filtering ----------
+  {topic:"Pattern matching", title:"Names starting with K",
+   task:"Return the <code>name</code> of every player whose name starts with the letter 'K'.",
+   hint:"SELECT name FROM players WHERE name LIKE 'K%';",
+   explain:"% matches any sequence of characters (including zero), so 'K%' means 'starts with K, then anything'.",
+   check:"SELECT name FROM players WHERE name LIKE 'K%';", orderMatters:false},
+  {topic:"Range filtering", title:"Mid-range scorers",
+   task:"Return players with <code>goals</code> BETWEEN 5 AND 10 (inclusive).",
+   hint:"SELECT * FROM players WHERE goals BETWEEN 5 AND 10;",
+   explain:"BETWEEN 5 AND 10 is shorthand for goals >= 5 AND goals <= 10 — both ends included.",
+   check:"SELECT * FROM players WHERE goals BETWEEN 5 AND 10;", orderMatters:false},
+
+  // ---------- Conditional aggregation ----------
+  {topic:"Conditional aggregation", title:"Kenya vs rest goal totals",
+   task:"In a single row, return the total <code>goals</code> scored by Kenyan players as <code>kenya_goals</code>, and total goals by everyone else as <code>other_goals</code>.",
+   hint:"SELECT SUM(CASE WHEN nationality = 'Kenya' THEN goals ELSE 0 END) AS kenya_goals, SUM(CASE WHEN nationality != 'Kenya' THEN goals ELSE 0 END) AS other_goals FROM players;",
+   explain:"CASE evaluates per row first, turning goals into 'goals' or 0 depending on nationality; SUM then adds up each conditional column separately, in one pass over the table.",
+   check:"SELECT SUM(CASE WHEN nationality = 'Kenya' THEN goals ELSE 0 END) AS kenya_goals, SUM(CASE WHEN nationality != 'Kenya' THEN goals ELSE 0 END) AS other_goals FROM players;", orderMatters:false},
+
+  // ---------- EXISTS ----------
+  {topic:"EXISTS", title:"Teams with a prolific forward",
+   task:"Return team <code>name</code> for teams that have at least one Forward with more than 10 goals — using EXISTS with a correlated subquery instead of IN.",
+   hint:"SELECT name FROM teams t WHERE EXISTS (SELECT 1 FROM players p WHERE p.team_id = t.id AND p.position = 'Forward' AND p.goals > 10);",
+   explain:"The inner query references t.id from the outer query — that's what makes it 'correlated'. It re-runs conceptually for each team, and EXISTS only cares whether it returns any row, not what's in it (SELECT 1 is a convention meaning 'just check existence').",
+   check:"SELECT name FROM teams t WHERE EXISTS (SELECT 1 FROM players p WHERE p.team_id = t.id AND p.position = 'Forward' AND p.goals > 10);", orderMatters:false},
+
+  // ---------- String functions ----------
+  {topic:"String functions", title:"Uppercase names and length",
+   task:"Return each player's <code>name</code> in uppercase as <code>name_upper</code>, plus the character length of their name as <code>name_length</code>.",
+   hint:"SELECT UPPER(name) AS name_upper, LENGTH(name) AS name_length FROM players;",
+   explain:"UPPER() and LENGTH() transform the value only in the output — the stored players.name is unchanged.",
+   check:"SELECT UPPER(name) AS name_upper, LENGTH(name) AS name_length FROM players;", orderMatters:false},
+
+  // ---------- Date functions ----------
+  {topic:"Date functions", title:"Month of each match",
+   task:"Return each match's <code>match_date</code> and the 2-digit month extracted from it as <code>month</code>.",
+   hint:"SELECT match_date, strftime('%m', match_date) AS month FROM matches;",
+   explain:"match_date is stored as text like '2025-03-08'; strftime('%m', ...) parses it as a date and pulls out just the month portion.",
+   check:"SELECT match_date, strftime('%m', match_date) AS month FROM matches;", orderMatters:false},
+
+  // ---------- Set operations ----------
+  {topic:"Set operations", title:"Top scorers or top assisters",
+   task:"Using UNION, return one combined, de-duplicated list of player <code>name</code>s who have goals > 12 OR assists > 7.",
+   hint:"SELECT name FROM players WHERE goals > 12 UNION SELECT name FROM players WHERE assists > 7;",
+   explain:"UNION runs both SELECTs and merges the results into one list, dropping any exact-duplicate rows — a player appearing in both conditions only shows up once.",
+   check:"SELECT name FROM players WHERE goals > 12 UNION SELECT name FROM players WHERE assists > 7;", orderMatters:false},
+  {topic:"Set operations", title:"High goals but not Kenyan",
+   task:"Using EXCEPT, return player <code>name</code>s with goals > 8, excluding any who are from Kenya.",
+   hint:"SELECT name FROM players WHERE goals > 8 EXCEPT SELECT name FROM players WHERE nationality = 'Kenya';",
+   explain:"EXCEPT keeps rows from the first SELECT that do NOT appear in the second SELECT's results — a set-difference operation.",
+   check:"SELECT name FROM players WHERE goals > 8 EXCEPT SELECT name FROM players WHERE nationality = 'Kenya';", orderMatters:false},
+
+  // ---------- Window functions ----------
+  {topic:"Window function", title:"Rank within team",
+   task:"For every player return <code>team_id</code>, <code>name</code>, <code>goals</code>, and their goal rank within their team as <code>team_rank</code> using <code>RANK()</code> (highest goals = 1).",
+   hint:"SELECT team_id, name, goals, RANK() OVER (PARTITION BY team_id ORDER BY goals DESC) AS team_rank FROM players;",
+   explain:"PARTITION BY team_id restarts the ranking at 1 for every team. RANK leaves gaps after ties (two players tied for 1st means the next rank is 3, not 2).",
+   check:"SELECT team_id, name, goals, RANK() OVER (PARTITION BY team_id ORDER BY goals DESC) AS team_rank FROM players ORDER BY team_id, team_rank;", orderMatters:false},
+  {topic:"Window function", title:"Row number overall",
+   task:"Return every player's <code>name</code> and <code>goals</code> plus a <code>rn</code> column numbering them 1..N in descending goal order, using <code>ROW_NUMBER()</code>.",
+   hint:"SELECT name, goals, ROW_NUMBER() OVER (ORDER BY goals DESC) AS rn FROM players;",
+   explain:"Unlike RANK, ROW_NUMBER never repeats a number even on ties — every row gets a unique, strictly increasing number.",
+   check:"SELECT name, goals, ROW_NUMBER() OVER (ORDER BY goals DESC) AS rn FROM players ORDER BY rn;", orderMatters:true},
+  {topic:"Window function", title:"Compare to the next-highest scorer",
+   task:"Order players by <code>goals</code> descending, and for each one show the goals of the player ranked just behind them as <code>next_player_goals</code>, using <code>LEAD()</code>.",
+   hint:"SELECT name, goals, LEAD(goals) OVER (ORDER BY goals DESC) AS next_player_goals FROM players ORDER BY goals DESC;",
+   explain:"LEAD(col) looks ahead to the next row in the window's order and pulls that row's value into the current row; LAG() does the same but looks backward. The very last row's LEAD is NULL since there's nothing after it.",
+   check:"SELECT name, goals, LEAD(goals) OVER (ORDER BY goals DESC) AS next_player_goals FROM players ORDER BY goals DESC;", orderMatters:true},
+  {topic:"Window function", title:"Running total of goals",
+   task:"Order players by <code>id</code>, and return a running cumulative total of <code>goals</code> as <code>running_total</code>, using <code>SUM() OVER</code>.",
+   hint:"SELECT id, name, goals, SUM(goals) OVER (ORDER BY id) AS running_total FROM players ORDER BY id;",
+   explain:"With ORDER BY inside OVER() but no explicit frame, SUM() OVER accumulates from the first row up through the current row — that's what makes it 'running' rather than a single grand total.",
+   check:"SELECT id, name, goals, SUM(goals) OVER (ORDER BY id) AS running_total FROM players ORDER BY id;", orderMatters:true},
+
+  // ---------- CTE ----------
+  {topic:"CTE", title:"WITH clause",
+   task:"Using a CTE named <code>top_scorers</code> that selects players with goals > 10, return just their <code>name</code> from the CTE.",
+   hint:"WITH top_scorers AS (SELECT * FROM players WHERE goals > 10) SELECT name FROM top_scorers;",
+   explain:"top_scorers only exists for the duration of this query. The outer SELECT treats it exactly like a real table.",
+   check:"WITH top_scorers AS (SELECT * FROM players WHERE goals > 10) SELECT name FROM top_scorers;", orderMatters:false},
+
+  // ---------- DML: INSERT / UPDATE / DELETE ----------
+  {topic:"INSERT", type:"dml", title:"Add a new team",
+   task:"Insert a new row into <code>teams</code>: id 7, name 'New City FC', city 'Eldoret', founded_year 2020.",
+   hint:"INSERT INTO teams (id, name, city, founded_year) VALUES (7, 'New City FC', 'Eldoret', 2020);",
+   explain:"The column list right after the table name must line up positionally with the VALUES list — id→7, name→'New City FC', and so on.",
+   check:"INSERT INTO teams (id, name, city, founded_year) VALUES (7, 'New City FC', 'Eldoret', 2020);",
+   verify:"SELECT id, name, city, founded_year FROM teams WHERE id = 7;", orderMatters:false},
+  {topic:"UPDATE", type:"dml", title:"Correct a goal count",
+   task:"Update the player with <code>id</code> 5 so their <code>goals</code> becomes 1.",
+   hint:"UPDATE players SET goals = 1 WHERE id = 5;",
+   explain:"SET goals = 1 defines the new value; WHERE id = 5 scopes the change to exactly one row. Without a WHERE clause, every row in players would get goals = 1.",
+   check:"UPDATE players SET goals = 1 WHERE id = 5;",
+   verify:"SELECT id, goals FROM players WHERE id = 5;", orderMatters:false},
+  {topic:"DELETE", type:"dml", title:"Remove a player",
+   task:"Delete the player with <code>id</code> 23 from <code>players</code>.",
+   hint:"DELETE FROM players WHERE id = 23;",
+   explain:"DELETE removes whole rows, not values within them. The WHERE clause here is what keeps this from wiping the entire players table.",
+   check:"DELETE FROM players WHERE id = 23;",
+   verify:"SELECT COUNT(*) AS remaining FROM players WHERE id = 23;", orderMatters:false}
+];
+
+let db = null;
+let SQLmod = null;
+let current = 0;
+const solved = new Set();
+
+const SCHEMA_SQL = `
+CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, city TEXT, founded_year INTEGER);
+CREATE TABLE players (id INTEGER PRIMARY KEY, team_id INTEGER, name TEXT, position TEXT, goals INTEGER, assists INTEGER, nationality TEXT);
+CREATE TABLE matches (id INTEGER PRIMARY KEY, season TEXT, match_date TEXT, home_team_id INTEGER, away_team_id INTEGER, home_goals INTEGER, away_goals INTEGER);
+CREATE TABLE stadiums (id INTEGER PRIMARY KEY, team_id INTEGER, stadium_name TEXT, capacity INTEGER);
+CREATE TABLE coaches (id INTEGER PRIMARY KEY, team_id INTEGER, name TEXT, years_experience INTEGER);
+
+INSERT INTO teams VALUES
+ (1,'Nairobi Rangers','Nairobi',1998),
+ (2,'Coastal FC','Mombasa',2002),
+ (3,'Rift Valley United','Nakuru',1995),
+ (4,'Lakeside Athletic','Kisumu',2005),
+ (5,'Central Highlanders','Nyeri',1988),
+ (6,'Savannah City','Machakos',2011);
+
+INSERT INTO players VALUES
+ (1,1,'Odhiambo K.','Forward',14,5,'Kenya'),
+ (2,1,'Mwangi J.','Midfielder',6,9,'Kenya'),
+ (3,1,'Kiprotich D.','Defender',2,1,'Kenya'),
+ (4,1,'Wafula S.','Forward',11,3,'Kenya'),
+ (5,1,'Barasa M.','Goalkeeper',0,0,'Kenya'),
+ (6,2,'Otieno B.','Forward',9,4,'Kenya'),
+ (7,2,'Njoroge P.','Midfielder',7,6,'Kenya'),
+ (8,2,'Achieng R.','Defender',1,0,'Kenya'),
+ (9,2,'Mutua G.','Midfielder',5,3,'Kenya'),
+ (10,3,'Kiptoo E.','Forward',12,2,'Kenya'),
+ (11,3,'Cheruiyot L.','Midfielder',8,7,'Kenya'),
+ (12,3,'Mutiso A.','Defender',3,1,'Kenya'),
+ (13,3,'Langat F.','Defender',1,0,'Kenya'),
+ (14,3,'Rotich N.','Forward',13,4,'Uganda'),
+ (15,4,'Ochieng V.','Forward',15,6,'Kenya'),
+ (16,4,'Wekesa T.','Midfielder',5,8,'Kenya'),
+ (17,4,'Simiyu H.','Defender',2,2,'Kenya'),
+ (18,4,'Nabwire C.','Midfielder',6,5,'Uganda'),
+ (19,5,'Kariuki W.','Forward',10,3,'Kenya'),
+ (20,5,'Maina O.','Defender',2,1,'Kenya'),
+ (21,5,'Gitau P.','Midfielder',7,6,'Kenya'),
+ (22,6,'Musyoka J.','Forward',8,2,'Tanzania'),
+ (23,6,'Kamau R.','Defender',1,0,'Kenya'),
+ (24,6,'Ndeti B.','Midfielder',9,5,'Kenya');
+
+INSERT INTO matches VALUES
+ (1,'2025','2025-02-01',1,2,2,1),
+ (2,'2025','2025-02-08',3,4,1,1),
+ (3,'2025','2025-02-15',2,3,0,2),
+ (4,'2025','2025-02-22',4,1,3,2),
+ (5,'2025','2025-03-01',1,3,1,1),
+ (6,'2025','2025-03-08',2,4,2,2),
+ (7,'2025','2025-03-15',5,6,2,0),
+ (8,'2025','2025-03-22',6,1,1,3),
+ (9,'2025','2025-03-29',5,2,0,0),
+ (10,'2025','2025-04-05',4,5,1,1),
+ (11,'2025','2025-04-12',3,6,2,1),
+ (12,'2025','2025-04-19',1,5,3,0);
+
+INSERT INTO stadiums VALUES
+ (1,1,'Uhuru Grounds',25000),
+ (2,2,'Coastal Arena',18000),
+ (3,3,'Valley Bowl',15000),
+ (4,4,'Lakeside Park',22000),
+ (5,5,'Highland Field',12000),
+ (6,6,'Savannah Stadium',9000);
+
+INSERT INTO coaches VALUES
+ (1,1,'Coach Omondi',12),
+ (2,2,'Coach Wanjiru',5),
+ (3,4,'Coach Kimani',8);
+`;
+
+function normalizeRows(res){
+  if(!res || res.length===0) return {cols:[], rows:[]};
+  const cols = res[0].columns;
+  const rows = res[0].values.map(r => r.map(v => v===null? 'NULL' : v));
+  return {cols, rows};
+}
+
+function rowsEqual(a,b,orderMatters){
+  if(a.cols.length!==b.cols.length) return false;
+  const norm = arr => arr.rows.map(r=>r.join('␟'));
+  let ra = norm(a), rb = norm(b);
+  if(!orderMatters){ ra=[...ra].sort(); rb=[...rb].sort(); }
+  if(ra.length!==rb.length) return false;
+  return ra.every((v,i)=>v===rb[i]);
+}
+
+function renderTable(data){
+  const el = document.getElementById('results');
+  if(!data.rows.length){ el.innerHTML = '<div class="empty-note">Query ran, but returned 0 rows.</div>'; return; }
+  let html = '<table><thead><tr>' + data.cols.map(c=>`<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+  data.rows.slice(0,80).forEach(r=>{
+    html += '<tr>' + r.map(v=>`<td>${v}</td>`).join('') + '</tr>';
+  });
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+function buildRail(){
+  const wrap = document.getElementById('nodes');
+  wrap.innerHTML = '';
+  document.getElementById('railCount').textContent = LEVELS.length + ' exercises';
+  let lastTopic = null;
+  LEVELS.forEach((lv, i)=>{
+    if(lv.topic !== lastTopic){
+      const g = document.createElement('div');
+      g.className = 'group-label';
+      g.textContent = lv.topic;
+      wrap.appendChild(g);
+      lastTopic = lv.topic;
+    }
+    const node = document.createElement('div');
+    node.className = 'node' + (i===current?' active':'') + (solved.has(i)?' done':'');
+    node.innerHTML = `<div class="dot">${solved.has(i)?'✓':(i+1)}</div><div class="node-label">${lv.title}</div>`;
+    node.onclick = ()=>{ current=i; renderLevel(); };
+    wrap.appendChild(node);
+  });
+}
+
+function renderLevel(){
+  const lv = LEVELS[current];
+  document.getElementById('levelTag').textContent = `Level ${current+1} / ${LEVELS.length} · ${lv.topic}`;
+  document.getElementById('levelTitle').textContent = lv.title;
+  document.getElementById('levelTask').innerHTML = lv.task;
+  document.getElementById('dmlBadge').innerHTML = lv.type==='dml' ? '<span class="dml-badge">Modifies data — use Reset database to undo</span>' : '';
+  document.getElementById('scoreVal').textContent = solved.size;
+  document.getElementById('totalVal').textContent = LEVELS.length;
+  document.getElementById('queryBox').value = '';
+  document.getElementById('feedback').className = 'feedback';
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('hintText').style.display = 'none';
+  document.getElementById('hintText').textContent = lv.hint;
+  document.getElementById('explainBox').style.display = 'none';
+  document.getElementById('explainBox').innerHTML = '';
+  const concept = TOPIC_CONCEPTS[lv.topic] || '';
+  document.getElementById('conceptBox').innerHTML = concept ? `<b>Concept · ${lv.topic}</b>${concept}` : '';
+  document.getElementById('results').innerHTML = '<div class="empty-note">Results will appear here.</div>';
+  document.getElementById('completeBanner').style.display = solved.size===LEVELS.length ? 'block':'none';
+  buildRail();
+}
+
+function computeDmlExpected(lv){
+  const tmp = new SQLmod.Database();
+  tmp.run(SCHEMA_SQL);
+  try{ tmp.run(lv.check); }catch(e){}
+  const res = normalizeRows(tmp.exec(lv.verify));
+  tmp.close();
+  return res;
+}
+
+function runQuery(){
+  const lv = LEVELS[current];
+  const sql = document.getElementById('queryBox').value.trim();
+  const fb = document.getElementById('feedback');
+  if(!sql){ return; }
+  try{
+    if(lv.type === 'dml'){
+      db.run(sql);
+      const actual = normalizeRows(db.exec(lv.verify));
+      renderTable(actual);
+      const expected = computeDmlExpected(lv);
+      const isCorrect = rowsEqual(actual, expected, false);
+      if(isCorrect){
+        solved.add(current);
+        fb.className = 'feedback ok';
+        fb.textContent = `Correct — the data now matches what's expected after that change.`;
+        document.getElementById('scoreVal').textContent = solved.size;
+        const eb = document.getElementById('explainBox');
+        if(lv.explain){ eb.style.display='block'; eb.innerHTML = '<b>Why this works</b>' + lv.explain; }
+        buildRail();
+        document.getElementById('completeBanner').style.display = solved.size===LEVELS.length ? 'block':'none';
+      } else {
+        fb.className = 'feedback err';
+        fb.textContent = `The statement ran, but the resulting data doesn't match this task yet.`;
+      }
+    } else {
+      const userRes = normalizeRows(db.exec(sql));
+      renderTable(userRes);
+      const expectedRes = normalizeRows(db.exec(lv.check));
+      const isCorrect = rowsEqual(userRes, expectedRes, lv.orderMatters);
+      if(isCorrect){
+        solved.add(current);
+        fb.className = 'feedback ok';
+        fb.textContent = `Correct — ${userRes.rows.length} row(s) match the expected result.`;
+        document.getElementById('scoreVal').textContent = solved.size;
+        const eb = document.getElementById('explainBox');
+        if(lv.explain){ eb.style.display='block'; eb.innerHTML = '<b>Why this works</b>' + lv.explain; }
+        buildRail();
+        document.getElementById('completeBanner').style.display = solved.size===LEVELS.length ? 'block':'none';
+      } else {
+        fb.className = 'feedback err';
+        fb.textContent = `Query ran, but the result doesn't match this level's task yet. Re-check the task text above.`;
+      }
+    }
+  } catch(e){
+    fb.className = 'feedback err';
+    fb.textContent = 'SQL error: ' + e.message;
+    document.getElementById('results').innerHTML = '<div class="empty-note">No results — fix the error above.</div>';
+  }
+}
+
+document.getElementById('runBtn').onclick = runQuery;
+document.getElementById('resetBtn').onclick = ()=>{ document.getElementById('queryBox').value=''; };
+document.getElementById('hintBtn').onclick = ()=>{
+  const h = document.getElementById('hintText');
+  h.style.display = h.style.display==='block' ? 'none':'block';
+};
+document.getElementById('prevBtn').onclick = ()=>{ current = Math.max(0,current-1); renderLevel(); };
+document.getElementById('nextBtn').onclick = ()=>{ current = Math.min(LEVELS.length-1,current+1); renderLevel(); };
+document.getElementById('resetDbBtn').onclick = ()=>{
+  db.close();
+  db = new SQLmod.Database();
+  db.run(SCHEMA_SQL);
+  document.getElementById('feedback').className = 'feedback ok';
+  document.getElementById('feedback').textContent = 'Database reset to the original dataset.';
+  document.getElementById('results').innerHTML = '<div class="empty-note">Results will appear here.</div>';
+};
+document.getElementById('queryBox').addEventListener('keydown', e=>{
+  if(e.key==='Enter' && (e.metaKey||e.ctrlKey)) runQuery();
+});
+
+initSqlJs({ locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}` })
+  .then(SQL=>{
+    SQLmod = SQL;
+    db = new SQL.Database();
+    db.run(SCHEMA_SQL);
+    document.getElementById('dbStatus').textContent = 'connected · SQLite in-browser';
+    renderLevel();
+  })
+  .catch(err=>{
+    document.getElementById('dbStatus').textContent = 'failed to load engine';
+    document.getElementById('levelTask').textContent = 'Could not initialize the SQL engine: ' + err.message;
+  });
+</script>
+</body>
+</html>
